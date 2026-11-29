@@ -19,10 +19,8 @@ jobs:
         include:
           - os: macos-15
             platform: macos-arm64
-            executable: dist/rbxlx-to-rojo/rbxlx-to-rojo
           - os: windows-latest
             platform: windows-x64
-            executable: dist/rbxlx-to-rojo/rbxlx-to-rojo.exe
 
     steps:
       - name: Check out repository
@@ -31,21 +29,16 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
-          python-version: "3.13"
+          python-version: "3.14"
 
-      - name: Set up Aftman
-        uses: ok-nick/setup-aftman@v0.4.2
-        with:
-          path: .
-
-      - name: Install rbxmk
-        run: aftman install --no-trust-check
+      - name: Run regression tests
+        run: python -m unittest discover -s tests -v
 
       - name: Build standalone bundle
         run: python scripts/build_bootstrapper.py
 
-      - name: Smoke test bundle
-        run: ${{ matrix.executable }} --help
+      - name: Smoke test extracted release archive
+        run: python scripts/smoke_test_bundle.py dist/rbxlx-to-rojo.zip
 
       - name: Prepare release archive name
         run: python scripts/prepare_release_artifact.py --platform ${{ matrix.platform }}
@@ -71,10 +64,16 @@ jobs:
           pattern: rbxlx-to-rojo-*
           merge-multiple: true
 
+      - name: Generate archive checksums
+        working-directory: release-assets
+        run: sha256sum *.zip > SHA256SUMS
+
       - name: Publish GitHub release assets
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           tag="${GITHUB_REF#refs/tags/}"
-          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "$tag" --generate-notes
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --verify-tag --draft --title "$tag" --generate-notes
           gh release upload "$tag" release-assets/* --clobber
+          gh release edit "$tag" --draft=false --latest

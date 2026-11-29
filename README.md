@@ -2,6 +2,15 @@
 
 Python port of the rbxlx-to-rojo Rust tool for converting Roblox place files to Rojo projects.
 
+## Download
+
+Download the latest standalone app from [GitHub Releases](https://github.com/DexxterDax/rbxlx-to-rojo-py/releases/latest):
+
+- **Apple Silicon Mac:** `rbxlx-to-rojo-macos-arm64.zip`. Extract the archive and open `rbxlx-to-rojo.app`.
+- **Windows x64:** `rbxlx-to-rojo-windows-x64.zip`. Extract the entire archive and open `rbxlx-to-rojo.exe` inside the extracted folder.
+
+Choose a Roblox place/model file and an output folder. The app creates a project folder containing `default.project.json` and the extracted scripts under `src/`. No Python installation is required. These builds are unsigned; macOS or Windows may require you to allow the app to open.
+
 ## Overview
 
 This is a Python conversion of the original Rust implementation. It converts Roblox place files (`.rbxl`, `.rbxlx`, `.rbxm`, `.rbxmx`) into Rojo project structures.
@@ -17,7 +26,7 @@ This is a Python conversion of the original Rust implementation. It converts Rob
 
 ## Features
 
-- Parse Roblox XML files (.rbxlx, .rbxmx)
+- Parse Roblox XML and binary files (.rbxlx, .rbxmx, .rbxl, .rbxm)
 - Generate Rojo project structure with proper folder hierarchy
 - Handle Scripts, LocalScripts, and ModuleScripts
 - Generate .meta.json files for special instances
@@ -25,11 +34,16 @@ This is a Python conversion of the original Rust implementation. It converts Rob
 
 ## Dependencies
 
-XML input uses only the Python standard library:
+XML and binary input use only the Python standard library in normal operation:
 - `xml.etree.ElementTree` - For XML parsing
 - `pathlib` - For path operations
 - `json` - For JSON serialization
 - `tkinter` - For file dialogs (optional, falls back to CLI input)
+- `compression.zstd` - For Zstandard-compressed binary chunks (Python 3.14+)
+
+Use Python 3.14+ to run from source or build a standalone app with built-in Zstandard support.
+
+Binary `.rbxl` and `.rbxm` parsing is handled by a native Python parser. If it encounters an unsupported binary variant, the converter can still fall back to `rbxmk` when a runnable copy is available locally.
 
 Standalone release builds additionally require:
 - `PyInstaller` (installed automatically by `scripts/build_bootstrapper.py`, so the build machine needs internet access once)
@@ -66,7 +80,7 @@ That creates a standalone release in `dist/`:
 - macOS: `dist/rbxlx-to-rojo.app` plus `dist/rbxlx-to-rojo.zip`
 - Windows/Linux: `dist/rbxlx-to-rojo/` plus `dist/rbxlx-to-rojo.zip`
 
-The builder also bundles `scripts/parse_binary_place.lua` and, when `rbxmk` is available locally, bundles `rbxmk` into the release. That means the person using the generated app/bundle does not need Python, this repository, or a separate `rbxmk` install.
+The standalone app includes the native binary parser, so the person using the generated app/bundle does not need Python, this repository, Rosetta, or a separate `rbxmk` install. If a runnable `rbxmk` is available on the build machine, the builder may also bundle it as a fallback for unsupported binary variants.
 
 ### Publishable Builds
 
@@ -80,17 +94,19 @@ How to use it:
 
 The workflow uses:
 - `actions/setup-python` to provide Python
-- `ok-nick/setup-aftman` plus `aftman.toml` to install `rbxmk`
 - `scripts/build_bootstrapper.py` to build the standalone app
+- Regression tests and packaged-app conversion checks for XML, uncompressed binary, LZ4, and Zstandard input
 - `scripts/prepare_release_artifact.py` to normalize the uploaded zip names
 
 Published release asset names will look like:
 - `rbxlx-to-rojo-macos-arm64.zip`
 - `rbxlx-to-rojo-windows-x64.zip`
 
+Releases also include `SHA256SUMS` for verifying the downloaded archives.
+
 ## Current Status
 
-**Working in the standalone build:** XML and binary file parsing with Rojo project generation for `.rbxl`, `.rbxlx`, `.rbxm`, and `.rbxmx`, as long as the build machine has `rbxmk` available for bundling.
+**Working in the standalone build:** XML and binary file parsing with Rojo project generation for `.rbxl`, `.rbxlx`, `.rbxm`, and `.rbxmx` without requiring external Roblox parsing tools.
 
 ## Differences from Rust Version
 
@@ -100,7 +116,7 @@ Published release asset names will look like:
 
 ```bash
 # Clone the repository
-git clone <repository-url>
+git clone https://github.com/DexxterDax/rbxlx-to-rojo-py.git
 cd rbxlx-to-rojo-py
 
 # Run from source

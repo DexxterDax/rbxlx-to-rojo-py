@@ -44,22 +44,38 @@ def local_rbxmk_path() -> Path | None:
     executable = "rbxmk.exe" if sys.platform == "win32" else "rbxmk"
     candidates = []
 
-    tool_storage_root = Path.home() / ".aftman" / "tool-storage" / "Anaminus" / "rbxmk"
-    if tool_storage_root.exists():
-        versioned = sorted(tool_storage_root.glob(f"*/{executable}"))
-        if versioned:
-            candidates.append(str(versioned[-1]))
-
     candidates.extend([
         shutil.which("rbxmk"),
         str(Path.home() / ".aftman" / "bin" / executable),
     ])
 
+    tool_storage_root = Path.home() / ".aftman" / "tool-storage" / "Anaminus" / "rbxmk"
+    if tool_storage_root.exists():
+        versioned = sorted(tool_storage_root.glob(f"*/{executable}"))
+        candidates.extend(str(path) for path in reversed(versioned))
+
     for candidate in candidates:
-        if candidate and Path(candidate).exists():
-            return Path(candidate)
+        candidate_path = Path(candidate) if candidate else None
+        if candidate_path and candidate_path.exists() and rbxmk_can_run(candidate_path):
+            return candidate_path
 
     return None
+
+
+def rbxmk_can_run(path: Path) -> bool:
+    """Return True when the rbxmk candidate is executable on this machine."""
+    try:
+        completed = subprocess.run(
+            [str(path), "version"],
+            cwd=ROOT,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+    except OSError:
+        return False
+
+    return completed.returncode == 0
 
 
 def ensure_build_environment() -> Path:
@@ -142,9 +158,13 @@ def bundle_path() -> Path:
 def zip_release() -> Path:
     """Create a zip archive for easy sharing."""
     if sys.platform == "darwin":
-        base_name = DIST_DIR / APP_NAME
-        shutil.make_archive(str(base_name), "zip", root_dir=DIST_DIR, base_dir=f"{APP_NAME}.app")
-        return base_name.with_suffix(".zip")
+        archive = DIST_DIR / f"{APP_NAME}.zip"
+        # PyInstaller app bundles contain directory symlinks that zipfile drops.
+        run([
+            "/usr/bin/ditto", "-c", "-k", "--sequesterRsrc", "--keepParent",
+            str(DIST_DIR / f"{APP_NAME}.app"), str(archive),
+        ])
+        return archive
 
     base_name = DIST_DIR / APP_NAME
     shutil.make_archive(str(base_name), "zip", root_dir=DIST_DIR, base_dir=APP_NAME)
